@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The raspberry donut problem</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #17352a;
+    --soft: #4d6459;
+    --line: #c9d5ce;
+    --lid: #f1f5f2;
+    --berry: #c01f4e;
+    --plain: #e3b878;
+    --miss: #7b8c83;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--ink);
+    font: 1.125rem/1.55 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  }
+  main { max-width: 54rem; margin: 0 auto; padding: clamp(2rem, 7vw, 4.5rem) 1.25rem; }
+  h1 { margin: 0 0 1.25rem; font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; text-wrap: balance; }
+  p { margin: 0 0 1rem; max-width: 36rem; }
+  .question { font-size: 1.35rem; font-weight: 700; line-height: 1.4; }
+
+  .boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 2.5rem 0 1rem; }
+  .box {
+    aspect-ratio: 4 / 5;
+    padding: .75rem;
+    border: 2px solid var(--ink);
+    border-radius: .5rem;
+    font: inherit;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--lid) radial-gradient(var(--ink) 1.5px, transparent 2px) 0 0 / 16px 16px;
+    cursor: pointer;
+  }
+  .box .label { background: #fff; border: 2px solid var(--ink); border-radius: .375rem; padding: .25rem .75rem; }
+  .box:hover:enabled .label { background: var(--ink); color: #fff; }
+  .box:disabled { cursor: default; }
+  .box:disabled:not(.open) { opacity: .4; }
+  .box.open { background: #fff; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; place-items: center; }
+  .box svg { width: 100%; max-width: 4rem; display: block; }
+
+  .key { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; color: var(--soft); font-size: 1rem; }
+  .key span { display: inline-flex; align-items: center; gap: .4rem; }
+  .key svg { width: 1.5rem; }
+
+  .status { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; min-height: 3.5rem; margin: 1rem 0 2.5rem; }
+  .status p { margin: 0; font-weight: 700; }
+  button.action {
+    padding: .5rem 1.1rem; border: 0; border-radius: .5rem;
+    background: var(--ink); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  button.action:hover:enabled { background: #28513f; }
+  button.action:disabled { opacity: .5; cursor: default; }
+  button.quiet { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+  button.quiet:hover:enabled { background: var(--lid); }
+
+  .sim { border-top: 2px solid var(--line); padding: 1.75rem 0 2.5rem; }
+  h2 { margin: 0 0 .5rem; font-size: 1.6rem; line-height: 1.2; }
+  .controls { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
+  .rate { margin: 0; font-size: 2.5rem; font-weight: 800; line-height: 1.1; }
+  .tally { color: var(--soft); font-variant-numeric: tabular-nums; }
+  .chart { max-width: 36rem; margin: 1.5rem 0 0; }
+  .chart figcaption { font-weight: 700; margin-bottom: .5rem; }
+  .bars, .groups { display: grid; grid-template-columns: repeat(9, 1fr); margin: 0; padding: 0; list-style: none; text-align: center; }
+  .bars li { cursor: default; }
+  .cap { position: relative; }
+  .plot { height: 13rem; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--ink); }
+  .pct { font-size: .875rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .bar { width: 24px; height: 0; border-radius: 4px 4px 0 0; background: var(--berry); }
+  .miss .bar { background: var(--miss); }
+  .bars li:hover .bar, .bars li:focus .bar { filter: brightness(1.15); }
+  .num { display: block; padding-top: .25rem; }
+  .tip {
+    display: none; position: absolute; z-index: 1; bottom: 100%; left: 50%; transform: translateX(-50%);
+    padding: .35rem .7rem; border-radius: .375rem; background: var(--ink); color: #fff;
+    font-size: .875rem; line-height: 1.35; white-space: nowrap; pointer-events: none;
+  }
+  .tip b { display: block; font-size: 1rem; }
+  .bars li:nth-child(-n+2) .tip { left: 0; transform: none; }
+  .bars li:nth-child(n+8) .tip { left: auto; right: 0; transform: none; }
+  .bars li:hover .tip, .bars li:focus .tip { display: block; }
+  .groups { font-size: .875rem; line-height: 1.3; margin-top: .35rem; }
+  .groups span { margin: 0 4px; padding-top: .35rem; border-top: 4px solid var(--berry); grid-column: span 7; }
+  .groups span:first-child { border-color: var(--miss); grid-column: span 2; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  details { border-top: 2px solid var(--line); padding-top: 1.25rem; }
+  summary { cursor: pointer; font-weight: 700; width: fit-content; }
+  .answer { margin: 1.25rem 0 .75rem; font-size: 2.5rem; font-weight: 800; line-height: 1.1; color: var(--berry); }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-bottom: 1rem; }
+  th, td { padding: .45rem 0; text-align: right; vertical-align: bottom; border-bottom: 1px solid var(--line); }
+  th { padding-right: 1.5rem; text-align: left; font-weight: 400; }
+  tr:last-child > * { font-weight: 700; border-bottom: 0; }
+
+  :focus-visible { outline: 3px solid var(--berry); outline-offset: 3px; }
+  @media (max-width: 40rem) {
+    .boxes { grid-template-columns: 1fr 1fr; }
+    .pct { font-size: .75rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>The raspberry donut problem</h1>
+  <p>Two dozen donuts arrive in 4 boxes, 6 to a box. Of the 24 donuts, 8 are raspberry, and you can’t tell which boxes they’re in.</p>
+  <p class="question">You may open two boxes. What’s the probability of getting at least two raspberry donuts?</p>
+
+  <div class="boxes" id="boxes"></div>
+  <div class="key" id="key"></div>
+  <div class="status">
+    <p id="status" role="status"></p>
+    <button id="again" class="action" type="button" hidden>Shuffle and try again</button>
+  </div>
+
+  <section class="sim">
+    <h2>Or let the computer open the boxes</h2>
+    <p>Each try packs the donuts at random, opens two boxes and counts the raspberry donuts. Run more tries and watch the result settle.</p>
+    <div class="controls">
+      <button id="run" class="action" type="button">Run 1,000 tries</button>
+      <button id="clear" class="action quiet" type="button" disabled>Start over</button>
+    </div>
+    <p class="rate" id="rate"></p>
+    <p class="tally" id="tally"></p>
+    <p class="sr" id="announce" role="status"></p>
+    <figure class="chart">
+      <figcaption>Raspberry donuts found per try</figcaption>
+      <ul class="bars" id="bars"></ul>
+      <div class="groups" aria-hidden="true"><span>Fewer than 2</span><span>At least 2</span></div>
+    </figure>
+  </section>
+
+  <details>
+    <summary>Show the answer</summary>
+    <p class="answer">About 98.6%</p>
+    <p>Assume the donuts were packed at random. Opening two boxes is then the same as picking 12 of the 24 donuts at random. It’s easiest to count the ways to miss, with no raspberry or only one, and subtract.</p>
+      <table>
+        <tr><th scope="row">All ways to pick 12 of 24</th><td>2,704,156</td></tr>
+        <tr><th scope="row">No raspberry: 12 of the 16 others</th><td>1,820</td></tr>
+        <tr><th scope="row">One raspberry: 8 × (11 of the 16 others)</th><td>34,944</td></tr>
+        <tr><th scope="row">Ways to miss</th><td>36,764</td></tr>
+      </table>
+    <p>1 − 36,764 ÷ 2,704,156 = 7,328 ÷ 7,429 ≈ 0.9864</p>
+  </details>
+</main>
+
+<script>
+  const BOXES = 4, PER_BOX = 6, RASPBERRY = 8, PICKS = 2;
+  const boxesEl = document.getElementById("boxes");
+  const statusEl = document.getElementById("status");
+  const againEl = document.getElementById("again");
+  let donuts, opened, found;
+
+  // Raspberry donuts also get a drizzle, so they don't rely on color alone.
+  const donut = (raspberry) => `
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="12.5" fill="none" stroke="#b98743" stroke-width="13"/>
+      <circle cx="20" cy="20" r="12.5" fill="none" stroke="var(--${raspberry ? "berry" : "plain"})" stroke-width="9.5"/>
+      ${raspberry ? '<circle cx="20" cy="20" r="12.5" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 5.8"/>' : ""}
+    </svg>`;
+
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+
+  function openBox(button, index) {
+    const contents = donuts.slice(index * PER_BOX, (index + 1) * PER_BOX);
+    const count = contents.filter(Boolean).length;
+    opened++;
+    found += count;
+    button.disabled = true;
+    button.classList.add("open");
+    button.innerHTML = contents.map(donut).join("");
+    button.setAttribute("aria-label", `Box ${index + 1}, open: ${count} raspberry`);
+
+    if (opened < PICKS) {
+      statusEl.textContent = `${found} raspberry so far. Open one more box.`;
+      return;
+    }
+    boxesEl.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    statusEl.textContent = `You got ${found} raspberry. ${found >= 2 ? "That’s at least two!" : "Not enough this time."}`;
+    againEl.hidden = false;
+  }
+
+  const packDonuts = () =>
+    shuffle(Array.from({ length: BOXES * PER_BOX }, (_, i) => i < RASPBERRY));
+
+  function reset() {
+    donuts = packDonuts();
+    opened = found = 0;
+    boxesEl.replaceChildren(...Array.from({ length: BOXES }, (_, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "box";
+      button.innerHTML = `<span class="label">Box ${i + 1}</span>`;
+      button.addEventListener("click", () => openBox(button, i));
+      return button;
+    }));
+    statusEl.textContent = "Try it: pick two boxes to open.";
+    againEl.hidden = true;
+  }
+
+  document.getElementById("key").innerHTML =
+    `<span>${donut(true)} Raspberry</span><span>${donut(false)} Other</span>`;
+  againEl.addEventListener("click", () => { reset(); boxesEl.firstChild.focus(); });
+  reset();
+
+  // Simulation: tallies[k] is how many tries found exactly k raspberry donuts.
+  const RUN_SIZE = 1000, RUN_MS = 2000;
+  const runEl = document.getElementById("run");
+  const clearEl = document.getElementById("clear");
+  const rateEl = document.getElementById("rate");
+  const tallyEl = document.getElementById("tally");
+  const announceEl = document.getElementById("announce");
+  const barsEl = document.getElementById("bars");
+  let tallies;
+
+  barsEl.innerHTML = Array.from({ length: RASPBERRY + 1 }, (_, k) => `
+    <li tabindex="0" class="${k < 2 ? "miss" : ""}">
+      <div class="plot"><div class="cap"><span class="tip"></span><span class="pct"></span></div><div class="bar"></div></div>
+      <span class="num">${k}</span>
+    </li>`).join("");
+
+  function simulateOnce() {
+    const packed = packDonuts();
+    const picks = shuffle(Array.from({ length: BOXES }, (_, i) => i)).slice(0, PICKS);
+    return packed.filter((raspberry, i) => raspberry && picks.includes(Math.floor(i / PER_BOX))).length;
+  }
+
+  // Never round a near miss up to 100%, or a rare result down to 0%.
+  function percent(part, whole, digits) {
+    if (part === 0) return "0%";
+    const step = 10 ** -digits, value = (part / whole) * 100;
+    if (value < step) return `<${step}%`;
+    if (part < whole && value > 100 - step) return `>${100 - step}%`;
+    return `${value.toFixed(digits)}%`;
+  }
+
+  function draw() {
+    const total = tallies.reduce((a, b) => a + b, 0);
+    const hits = total - tallies[0] - tallies[1];
+    rateEl.textContent = total ? percent(hits, total, 1) : "No tries yet";
+    tallyEl.textContent = total
+      ? `${hits.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} tries got at least two raspberry donuts.`
+      : "Run the simulation to fill in the chart.";
+    const top = Math.max(0.4, ...tallies.map((n) => n / (total || 1)));
+    [...barsEl.children].forEach((li, k) => {
+      const share = total ? tallies[k] / total : 0;
+      const tries = `${tallies[k].toLocaleString("en-US")} ${tallies[k] === 1 ? "try" : "tries"}`;
+      li.querySelector(".bar").style.height = `${(share / top) * 88}%`;
+      li.querySelector(".pct").textContent = total ? percent(tallies[k], total, share < 0.1 ? 1 : 0) : "";
+      li.querySelector(".tip").innerHTML = `<b>${tries}</b>found ${k} raspberry`;
+      li.setAttribute("aria-label", `${k} raspberry: ${tries}`);
+    });
+    return total;
+  }
+
+  function finishRun() {
+    runEl.disabled = clearEl.disabled = false;
+    announceEl.textContent = `${rateEl.textContent}. ${tallyEl.textContent}`;
+  }
+
+  function run() {
+    const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let done = 0, start;
+    runEl.disabled = clearEl.disabled = true;
+    const frame = (now) => {
+      start ??= now;
+      // Ease in, so the first few tries can be seen landing one by one.
+      const progress = instant ? 1 : Math.min(1, (now - start) / RUN_MS);
+      const target = Math.max(1, Math.round(RUN_SIZE * progress ** 3));
+      for (; done < target; done++) tallies[simulateOnce()]++;
+      draw();
+      if (done < RUN_SIZE) requestAnimationFrame(frame);
+      else finishRun();
+    };
+    requestAnimationFrame(frame);
+  }
+
+  function clearRuns() {
+    tallies = Array(RASPBERRY + 1).fill(0);
+    draw();
+    announceEl.textContent = "";
+    clearEl.disabled = true;
+  }
+
+  runEl.addEventListener("click", run);
+  clearEl.addEventListener("click", () => { clearRuns(); runEl.focus(); });
+  clearRuns();
+</script>
+</body>
+</html>
